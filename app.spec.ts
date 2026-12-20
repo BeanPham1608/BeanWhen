@@ -51,3 +51,54 @@ test("live mobile and desktop meeting", async ({ browser, page }) => {
   await first.click();
   await expect(first).toHaveClass(/yellow/);
 });
+
+test("agenda hands off automatically and persists both topics", async ({
+  browser,
+  page,
+}) => {
+  await page.goto(process.env.BASE_URL || "http://localhost:8787");
+  await page.getByLabel("Meeting name").fill("Study group");
+  await page.keyboard.press("Enter");
+  await page.getByLabel("Your nickname").fill("Bean");
+  await page.getByRole("button", { name: "Join meeting" }).click();
+  const plus = page.getByRole("button", { name: "Add agenda item" });
+  await plus.click();
+  const input = page.getByLabel("Agenda topic");
+  await input.fill("Discuss assignment");
+  const other = await browser.newPage({
+    viewport: { width: 320, height: 720 },
+    isMobile: true,
+    hasTouch: true,
+  });
+  await other.goto(page.url());
+  await other.getByLabel("Your nickname").fill("Alex");
+  await other.getByRole("button", { name: "Join meeting" }).tap();
+  const secondPlus = other.getByRole("button", { name: "Add agenda item" });
+  await secondPlus.tap();
+  await expect(other.getByRole("status")).toContainText("Bean is adding");
+  const next = other.getByLabel("Agenda topic");
+  await expect(next).toHaveCount(0);
+  await input.press("Enter");
+  await expect(next).toBeVisible({ timeout: 8000 });
+  await expect(other.getByText("Discuss assignment")).toBeVisible();
+  await next.fill("Water the plant");
+  expect(
+    await other.evaluate(() => document.documentElement.scrollWidth),
+  ).toBeLessThanOrEqual(320);
+  await other.getByRole("button", { name: "Add", exact: true }).tap();
+  await expect(page.getByText("Water the plant")).toBeVisible();
+  await plus.click();
+  await expect(input).toBeVisible();
+  await secondPlus.tap();
+  await expect(other.getByRole("status")).toContainText("Retrying");
+  await input.press("Escape");
+  await expect(next).toBeVisible({ timeout: 8000 });
+  await other.getByRole("button", { name: "Cancel" }).tap();
+  await other.close();
+  await page.reload();
+  await page.getByRole("button", { name: "Join meeting" }).click();
+  await expect(page.locator(".agenda li span")).toHaveText([
+    "Discuss assignment",
+    "Water the plant",
+  ]);
+});

@@ -15,6 +15,7 @@ import {
   LogOut,
 } from "lucide-react";
 import { analyse, day, time, type Settings, type Board } from "./shared";
+import { Agenda } from "./Agenda";
 import "./style.css";
 
 const slug = location.pathname.slice(1);
@@ -244,7 +245,7 @@ function EventPage() {
   const [b, update] = useState<Board>();
   const [online, presence] = useState<string[]>([]);
   const [error, warn] = useState("");
-  const [live, connect] = useState(false);
+  const [session, connect] = useState("");
   const socket = useRef<WebSocket | null>(null);
   useEffect(() => {
     fetch("/api/" + slug)
@@ -268,15 +269,15 @@ function EventPage() {
       socket.current = ws;
       ws.onopen = () => ws.send(JSON.stringify({ join: name, id: info!.id }));
       ws.onmessage = (e) => {
-        const { b, online } = JSON.parse(e.data);
+        const { b, online, session } = JSON.parse(e.data);
         update(b);
         presence(online);
-        connect(true);
+        if (session) connect(session);
         localStorage[info!.id] = name;
       };
       ws.onclose = (e) => {
         if (stopped) return;
-        connect(false);
+        connect("");
         if (e.code === 4001) {
           delete localStorage[info!.id];
           location.assign("/");
@@ -337,7 +338,7 @@ function EventPage() {
       b={b}
       name={name}
       online={online}
-      live={live}
+      session={session}
       send={(m) => {
         if (socket.current?.readyState === 1)
           socket.current.send(JSON.stringify(m));
@@ -349,15 +350,16 @@ function Meeting({
   b,
   name,
   online,
-  live,
+  session,
   send,
 }: {
   b: Board;
   name: string;
   online: string[];
-  live: boolean;
+  session: string;
   send: (m: unknown) => void;
 }) {
+  const live = !!session;
   const me = b.guests.find((g) => g.name.toLowerCase() === name.toLowerCase())!;
   const [focus, inspect] = useState(-1);
   const [mode, change] = useState("Tap");
@@ -569,6 +571,11 @@ function Meeting({
           </section>
         </aside>
       </div>
+      <Agenda
+        base={"/api/" + slug}
+        session={session}
+        count={b.agendaCount ?? 0}
+      />
     </main>
   );
 }

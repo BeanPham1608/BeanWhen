@@ -20,4 +20,25 @@ Use a Cloudflare Workers Free account. Run `npx wrangler login`, then `npm run d
 - Tap toggles a half-hour. Drag paints or clears consecutive slots in one day. View inspects votes without changing them. Purple outlines mark your votes.
 - Yellow means a proposal or partial agreement. Green requires every guest and at least two people. Offline guests still count. Best time maximises guests free throughout the entire duration, breaking ties chronologically.
 - Links are guessable. Names are trimmed and compared case-insensitively. Anyone using the same nickname can edit or remove those votes. Use only with trusted groups and avoid sensitive information.
-- The last five recent links are displayed from browser history stored locally. Server data expires 30 days after creation, a new guest or a vote change. An expired name can be reused.
+- The last five recent links are displayed from browser history stored locally. Server data expires 30 days after creation, a new guest, a vote change or an agenda addition. An expired name can be reused.
+
+## Meeting agenda
+
+Every guest can press **+** below the meeting and add a single-line topic. Enter or **Add** saves it, and Escape or **Cancel** discards the draft. While another tab holds the lock, the editor waits and retries automatically. Guests can still vote, read topics, or cancel the wait. The lock does not guarantee first-come, first-served ordering.
+
+Topics and the lock live in the meeting's existing SQLite-backed Durable Object. Existing meetings start with an empty list. Saving a topic resets the same 30-day expiration timer as voting. There is no new Cloudflare binding or migration. The agenda allows up to 250 entries of 240 characters per meeting.
+
+### Protocol
+
+A joined WebSocket gets a private session ID in its welcome message. Send that ID in `X-Meeting-Session`. For each new topic, generate one UUID and send it in `X-Agenda-Id` for every edit request, including retries. Tokens belong to one tab, even when votes use a shared nickname.
+
+| Request under `/api/{slug}` | Behaviour                                                                                                                             |
+| --------------------------- | ------------------------------------------------------------------------------------------------------------------------------------- |
+| `GET /tasks`                | Returns the ordered list. Clients reload it on join, reconnect and agenda count changes.                                              |
+| `POST /lock`                | Acquires or renews a 90-second lease for this session and draft. On 423, retry with a delay and jitter.                               |
+| `POST /tasks`               | Accepts a JSON object with a text field. Checks the lease, appends once, releases and notifies the room. A stale writer receives 409. |
+| `DELETE /lock`              | Releases this draft's lock on cancellation. Another session cannot release it.                                                        |
+
+The server releases a disconnected guest's lock. A lost connection with no close notification is covered by lease expiration. The browser stops renewing idle drafts and keeps their text in memory for **Resume**.
+
+With the local server on port 8787, run `node --test agenda.integration.mjs` for the concurrency tests. Set `TEST_EXPIRY=1` to also exercise a real 90-second timeout.

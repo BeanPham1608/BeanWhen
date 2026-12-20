@@ -7,7 +7,15 @@ export type Settings = {
   zone: string;
 };
 export type Guest = { name: string; slots: number[] };
-export type Board = Settings & { guests: Guest[]; id: string };
+export type Board = Settings & {
+  guests: Guest[];
+  id: string;
+  agendaCount?: number;
+};
+export type AgendaItem = { id: string; text: string; author: string };
+export const maxTopicLength = 240;
+export const maxTopics = 250;
+export const leaseMs = 90_000;
 export const time = (n: number) =>
   (Math.floor(n / 2) % 12 || 12) +
   (n % 2 ? ":30" : ":00") +
